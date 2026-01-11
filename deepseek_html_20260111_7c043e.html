@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Imposteur Mots - En Ligne</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 2.2em;
+        }
+        
+        .screen {
+            display: none;
+        }
+        
+        .screen.active {
+            display: block;
+        }
+        
+        input {
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 16px;
+        }
+        
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+        
+        .word-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            border-radius: 15px;
+            padding: 30px;
+            margin: 25px 0;
+            text-align: center;
+            border: 3px solid #667eea;
+            min-height: 200px;
+        }
+        
+        .imposter-word {
+            font-size: 40px;
+            font-weight: bold;
+            color: #ff6b6b;
+            text-transform: uppercase;
+        }
+        
+        .secret-word {
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+            text-transform: uppercase;
+        }
+        
+        .game-code {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            font-family: monospace;
+            font-size: 24px;
+            margin: 20px 0;
+            letter-spacing: 4px;
+            font-weight: bold;
+            border: 2px dashed #667eea;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🕵️ Imposteur Mots</h1>
+        
+        <div id="lobbyScreen" class="screen active">
+            <h2>Rejoindre une Partie</h2>
+            <input type="text" id="playerName" placeholder="Ton nom" maxlength="15">
+            <input type="text" id="gameCode" placeholder="Code (ex: ABCD)">
+            <button id="joinGameBtn">Rejoindre</button>
+            <button id="createGameBtn">Créer une Partie</button>
+            
+            <div style="background: #e9ecef; padding: 20px; border-radius: 10px; margin-top: 25px;">
+                <h3>🎯 Comment Jouer :</h3>
+                <ul>
+                    <li>3 à 8 joueurs</li>
+                    <li>1 imposteur reçoit "IMPOSTEUR"</li>
+                    <li>Les autres reçoivent un mot secret</li>
+                    <li>Trouvez l'imposteur !</li>
+                </ul>
+            </div>
+        </div>
+        
+        <div id="waitingScreen" class="screen">
+            <h2>Salle d'Attente</h2>
+            <div class="game-code" id="displayGameCode">XXXX</div>
+            <p>Joueurs connectés :</p>
+            <div id="playersList">Chargement...</div>
+            
+            <div id="hostSection" style="display: none;">
+                <button id="startGameBtn">Commencer la Partie</button>
+            </div>
+            
+            <button id="leaveGameBtn">Quitter</button>
+        </div>
+        
+        <div id="gameScreen" class="screen">
+            <h2 id="roundTitle">Manche 1</h2>
+            <div id="timer" style="font-size: 24px; font-weight: bold; text-align: center; margin: 20px 0;">2:00</div>
+            
+            <div class="word-card">
+                <div>Ton rôle :</div>
+                <div id="secretWordDisplay" class="secret-word">Chargement...</div>
+            </div>
+            
+            <div id="roleInfo"></div>
+            
+            <div id="clueSection">
+                <h3>Donne un indice :</h3>
+                <input type="text" id="clueInput" placeholder="Ton indice..." maxlength="30">
+                <button id="submitClueBtn">Envoyer l'indice</button>
+                <div id="cluesList"></div>
+            </div>
+            
+            <div id="votingSection" style="display: none;">
+                <h3>Vote pour l'imposteur :</h3>
+                <div id="voteOptions"></div>
+                <button id="submitVoteBtn">Voter</button>
+            </div>
+            
+            <div id="resultsSection" style="display: none;">
+                <h3>Résultats</h3>
+                <div id="resultsContent"></div>
+                <button id="nextRoundBtn">Manche suivante</button>
+            </div>
+            
+            <button id="endGameBtn">Quitter la partie</button>
+        </div>
+    </div>
+
+    <!-- Configuration Firebase -->
+    <script>
+        // Configuration Firebase - CRÉEZ VOTRE PROJET FIREBASE D'ABORD !
+        const firebaseConfig = {
+            apiKey: "AIzaSyDEXAMPLEKEY1234567890abcdef",
+            authDomain: "imposteur-mots.firebaseapp.com",
+            projectId: "imposteur-mots",
+            storageBucket: "imposteur-mots.appspot.com",
+            messagingSenderId: "123456789012",
+            appId: "1:123456789012:web:abcdef1234567890"
+        };
+        
+        // Initialisation
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+    </script>
+
+    <script>
+        // Code du jeu (version simplifiée pour Netlify)
+        const CONFIG = {
+            ROUND_TIME: 120,
+            MIN_PLAYERS: 3,
+            MAX_PLAYERS: 8,
+            WORD_LIST: [
+                "VOYAGE", "FORÊT", "OCÉAN", "MONTAGNE", "VILLE", 
+                "CHÂTEAU", "ANIMAL", "PLANÈTE", "HISTOIRE", "MUSIQUE",
+                "SPORT", "SCIENCE", "ART", "NOURRITURE", "VOITURE",
+                "LIVRE", "FILM", "JEU", "FÊTE", "SAISON"
+            ]
+        };
+
+        let gameState = {
+            gameId: null,
+            playerId: null,
+            playerName: '',
+            isHost: false
+        };
+
+        // Éléments DOM
+        const screens = {
+            lobby: document.getElementById('lobbyScreen'),
+            waiting: document.getElementById('waitingScreen'),
+            game: document.getElementById('gameScreen')
+        };
+
+        // Afficher un écran
+        function showScreen(screenName) {
+            Object.values(screens).forEach(screen => screen.classList.remove('active'));
+            screens[screenName].classList.add('active');
+        }
+
+        // Créer une partie
+        document.getElementById('createGameBtn').onclick = async () => {
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) return alert('Entre ton nom !');
+            
+            const code = generateCode();
+            const playerId = 'player_' + Date.now();
+            
+            try {
+                await db.collection('games').doc(code).set({
+                    code: code,
+                    hostId: playerId,
+                    status: 'waiting',
+                    players: [],
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                
+                await db.collection('games').doc(code).collection('players').doc(playerId).set({
+                    id: playerId,
+                    name: name,
+                    isHost: true,
+                    isConnected: true,
+                    joinedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                
+                gameState = { gameId: code, playerId, playerName: name, isHost: true };
+                showScreen('waiting');
+                document.getElementById('displayGameCode').textContent = code;
+                listenToGame();
+                
+            } catch (error) {
+                console.error(error);
+                alert('Erreur création partie');
+            }
+        };
+
+        // Rejoindre une partie
+        document.getElementById('joinGameBtn').onclick = async () => {
+            const name = document.getElementById('playerName').value.trim();
+            const code = document.getElementById('gameCode').value.trim().toUpperCase();
+            
+            if (!name || !code) return alert('Remplis tous les champs !');
+            
+            try {
+                const gameDoc = await db.collection('games').doc(code).get();
+                if (!gameDoc.exists) return alert('Partie non trouvée !');
+                
+                const playerId = 'player_' + Date.now();
+                await db.collection('games').doc(code).collection('players').doc(playerId).set({
+                    id: playerId,
+                    name: name,
+                    isHost: false,
+                    isConnected: true,
+                    joinedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                
+                gameState = { gameId: code, playerId, playerName: name, isHost: false };
+                showScreen('waiting');
+                listenToGame();
+                
+            } catch (error) {
+                console.error(error);
+                alert('Erreur connexion');
+            }
+        };
+
+        // Écouter les mises à jour
+        function listenToGame() {
+            if (!gameState.gameId) return;
+            
+            // Écouter les joueurs
+            db.collection('games').doc(gameState.gameId).collection('players')
+                .onSnapshot(snapshot => {
+                    let html = '';
+                    let hostFound = false;
+                    
+                    snapshot.forEach(doc => {
+                        const p = doc.data();
+                        html += `<div>${p.name} ${p.isHost ? '👑' : ''}</div>`;
+                        if (p.id === gameState.playerId && p.isHost) {
+                            gameState.isHost = true;
+                            hostFound = true;
+                        }
+                    });
+                    
+                    document.getElementById('playersList').innerHTML = html;
+                    
+                    if (hostFound) {
+                        document.getElementById('hostSection').style.display = 'block';
+                        document.getElementById('startGameBtn').onclick = startGame;
+                    }
+                });
+            
+            // Écouter le jeu
+            db.collection('games').doc(gameState.gameId)
+                .onSnapshot(doc => {
+                    if (!doc.exists) return;
+                    const game = doc.data();
+                    
+                    if (game.status === 'in_progress') {
+                        showScreen('game');
+                        updateGame(game);
+                    }
+                });
+        }
+
+        // Démarrer le jeu
+        async function startGame() {
+            if (!gameState.isHost) return;
+            
+            const word = CONFIG.WORD_LIST[Math.floor(Math.random() * CONFIG.WORD_LIST.length)];
+            const playersSnapshot = await db.collection('games').doc(gameState.gameId).collection('players').get();
+            const players = playersSnapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            const imposterIndex = Math.floor(Math.random() * players.length);
+            
+            const batch = db.batch();
+            const gameRef = db.collection('games').doc(gameState.gameId);
+            
+            players.forEach((player, i) => {
+                const playerRef = db.collection('games').doc(gameState.gameId).collection('players').doc(player.id);
+                batch.update(playerRef, {
+                    role: i === imposterIndex ? 'imposter' : 'crewmate',
+                    score: 0
+                });
+            });
+            
+            batch.update(gameRef, {
+                status: 'in_progress',
+                currentWord: word,
+                round: 1,
+                imposterId: players[imposterIndex].id,
+                roundStartTime: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            
+            await batch.commit();
+        }
+
+        // Mettre à jour le jeu
+        function updateGame(game) {
+            const playerRef = db.collection('games').doc(gameState.gameId).collection('players').doc(gameState.playerId);
+            
+            playerRef.get().then(doc => {
+                if (!doc.exists) return;
+                const player = doc.data();
+                
+                // Afficher rôle
+                const wordDisplay = document.getElementById('secretWordDisplay');
+                if (player.role === 'imposter') {
+                    wordDisplay.textContent = "IMPOSTEUR";
+                    wordDisplay.className = "imposter-word pulse";
+                    document.getElementById('roleInfo').innerHTML = 
+                        '<div style="background:#ff6b6b;color:white;padding:15px;border-radius:10px;margin:20px 0;">🎭 Tu es l\'imposteur ! Bluffe !</div>';
+                } else {
+                    wordDisplay.textContent = game.currentWord;
+                    wordDisplay.className = "secret-word";
+                    document.getElementById('roleInfo').innerHTML = 
+                        '<div style="background:#4CAF50;color:white;padding:15px;border-radius:10px;margin:20px 0;">✅ Tu es innocent ! Trouve l\'imposteur !</div>';
+                }
+            });
+        }
+
+        // Générer un code
+        function generateCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+            let code = '';
+            for (let i = 0; i < 4; i++) {
+                code += chars[Math.floor(Math.random() * chars.length)];
+            }
+            return code;
+        }
+
+        // Quitter
+        document.getElementById('leaveGameBtn').onclick = () => {
+            if (gameState.gameId && gameState.playerId) {
+                db.collection('games').doc(gameState.gameId).collection('players').doc(gameState.playerId).delete();
+            }
+            showScreen('lobby');
+        };
+
+        // Focus automatique
+        document.getElementById('playerName').focus();
+    </script>
+</body>
+</html>
